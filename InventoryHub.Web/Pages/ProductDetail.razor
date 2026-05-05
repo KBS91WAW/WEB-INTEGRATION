@@ -1,0 +1,135 @@
+@* ===========================================================================
+   ProductDetail.razor — single-product detail card
+   ===========================================================================
+   PURPOSE
+   ========
+   Demonstrates integration patterns in a detail/drill-down page:
+
+   1. CREATING SEAMLESS COMMUNICATION:
+      • @inject IProductService ProductService hides HTTP from component
+      • Route parameter [Parameter] int Id fed via /products/{id:int}
+      • OnParametersSetAsync re-fetches when route changes
+
+   2. RESOLVING INTEGRATION ISSUES:
+      • Product? (nullable) return type handles 404 elegantly
+      • _notFound state shows warning (not error) for missing product
+      • Exception handling distinguishes 404 (not found) from network errors
+
+   3. STRUCTURING JSON RESPONSES:
+      • @_product.Category.Name and @_product.Category.Description display nested object
+      • SKU, Price, StockQuantity, IsActive all come from structured Product model
+      • Breadcrumb navigation shows product name from JSON response
+
+   4. OPTIMIZING PERFORMANCE:
+      • Client-side cache returns product instantly on re-visit (within 5 min)
+      • Per-product caching independent of list cache
+      • Back-end output cache (60s) reduces server JSON serialization
+
+   ACTIVITY 1  Copilot generated the card layout and breadcrumb navigation.
+   ACTIVITY 2  Added separate _notFound and _errorMessage states so a 404
+               response (valid business outcome) shows a warning rather than
+               a red error banner.
+   ACTIVITY 3  Updated @_product.Category → nested @_product.Category.Name
+               and @_product.Category.Description after the model refactor.
+   ===========================================================================
+*@
+@page "/products/{Id:int}"
+@inject IProductService ProductService
+@inject NavigationManager Navigation
+
+<PageTitle>Product Detail – InventoryHub</PageTitle>
+
+@if (_loading)
+{
+    <p><em>Loading…</em></p>
+}
+else if (_notFound)
+{
+    <div class="alert alert-warning" role="alert">Product not found.</div>
+    <a href="/products" class="btn btn-outline-secondary">Back to Products</a>
+}
+else if (_errorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@_errorMessage</div>
+    <a href="/products" class="btn btn-outline-secondary">Back to Products</a>
+}
+else if (_product is not null)
+{
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/products">Products</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@_product.Name</li>
+        </ol>
+    </nav>
+
+    <div class="card shadow-sm" style="max-width: 640px;">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">@_product.Name</h4>
+            @if (_product.IsActive)
+            {
+                <span class="badge bg-success">Active</span>
+            }
+            else
+            {
+                <span class="badge bg-secondary">Inactive</span>
+            }
+        </div>
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-4">SKU</dt>
+                <dd class="col-sm-8">@_product.Sku</dd>
+
+                <dt class="col-sm-4">Category</dt>
+                <dd class="col-sm-8">
+                    @_product.Category.Name
+                    @if (!string.IsNullOrWhiteSpace(_product.Category.Description))
+                    {
+                        <small class="text-muted d-block">@_product.Category.Description</small>
+                    }
+                </dd>
+
+                <dt class="col-sm-4">Description</dt>
+                <dd class="col-sm-8">@_product.Description</dd>
+
+                <dt class="col-sm-4">Price</dt>
+                <dd class="col-sm-8">@_product.Price.ToString("C")</dd>
+
+                <dt class="col-sm-4">Stock Quantity</dt>
+                <dd class="col-sm-8">@_product.StockQuantity</dd>
+            </dl>
+        </div>
+        <div class="card-footer">
+            <a href="/products" class="btn btn-outline-secondary btn-sm">← Back to Products</a>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Product? _product;
+    private bool _loading = true;
+    private bool _notFound;
+    private string? _errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _notFound = false;
+        _errorMessage = null;
+
+        try
+        {
+            _product = await ProductService.GetProductByIdAsync(Id);
+            _notFound = _product is null;
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Failed to load product: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

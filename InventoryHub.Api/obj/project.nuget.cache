@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "6LUzorwA/nw=",
+  "success": true,
+  "projectFilePath": "A:\\SOFT_ARCH\\INTEGRATION\\InventoryHub.Api\\InventoryHub.Api.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\KrzysztofBieda-Sawic\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.6\\microsoft.aspnetcore.openapi.10.0.6.nupkg.sha512",
+    "C:\\Users\\KrzysztofBieda-Sawic\\.nuget\\packages\\microsoft.openapi\\2.0.0\\microsoft.openapi.2.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}

@@ -1,0 +1,167 @@
+@* ===========================================================================
+   FetchProducts.razor — Activity 2-style raw-HTTP demonstration page
+   ===========================================================================
+   PURPOSE
+   ========
+   Demonstrates all four integration patterns using raw HttpClient
+   (Activity 2 style, before service layer abstraction in Activity 3):
+
+   1. CREATING SEAMLESS COMMUNICATION:
+      • @inject HttpClient Http directly (lower-level than service layer)
+      • GetAsync/ReadAsStringAsync/Deserialize shows explicit HTTP chain
+      • Contrasts with Products.razor service-layer approach
+
+   2. RESOLVING INTEGRATION ISSUES:
+      • EnsureSuccessStatusCode throws on 4xx/5xx responses
+      • TaskCanceledException caught (timeout handling)
+      • HttpRequestException caught (network errors)
+      • JsonException caught (malformed responses)
+      • Error banner shows user-friendly message
+
+   3. STRUCTURING JSON RESPONSES:
+      • PropertyNameCaseInsensitive = true maps camelCase JSON to PascalCase C#
+      • Explicit JsonSerializer.Deserialize<Product[]> call
+      • Nested Category objects deserialized correctly
+
+   4. OPTIMIZING PERFORMANCE:
+      • (No caching in this demo; it shows raw HTTP for educational purposes)
+      • Demonstrates how Products.razor service layer optimizes this pattern
+
+   ACTIVITY 1  Introduced the basic @if / @foreach pattern and the Product model
+               as an inner class.  Copilot generated the initial scaffold and
+               fixed a syntax error (missing closing parenthesis on foreach).
+
+   ACTIVITY 2  Copilot refactored OnInitializedAsync to use the explicit chain:
+                 GetAsync → EnsureSuccessStatusCode → ReadAsStringAsync → Deserialize
+               This makes each failure point visible and individually catchable,
+               which is preferable to GetFromJsonAsync when you need to inspect
+               the raw response body (e.g. log it on error).
+               Copilot also added:
+               (a) PropertyNameCaseInsensitive = true to JsonSerializerOptions
+                   so camelCase JSON ("name") maps to PascalCase C# ("Name").
+               (b) A separate JsonException catch to surface malformed JSON
+                   as a readable error rather than a raw deserialization stack trace.
+               (c) Console.WriteLine in every catch branch — in Blazor WASM this
+                   writes to the browser developer console for easy diagnosis.
+
+   ACTIVITY 3  The Product inner class gained a nested Category class after
+               Copilot suggested promoting the flat string field to a structured
+               object carrying id, name, and (optionally) description.
+
+   FINAL       Copilot added the Retry button and extracted LoadAsync so the
+               same load logic can be called both on initialisation and on demand.
+   ===========================================================================
+*@
+
+@page "/fetchproducts"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@using System.Text.Json
+
+<PageTitle>Fetch Products – InventoryHub</PageTitle>
+
+<h3>Product List <small class="text-muted fs-6">(raw-HTTP demo)</small></h3>
+
+@* Error banner with Retry (ACTIVITY 2 / FINAL) *@
+@if (errorMessage is not null)
+{
+    <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+        <span>@errorMessage</span>
+        <button class="btn btn-sm btn-outline-danger ms-3" @onclick="LoadAsync">Retry</button>
+    </div>
+}
+
+<ul>
+    @if (products is not null)
+    {
+        @foreach (var product in products)
+        {
+            @* Display category name from the nested object (ACTIVITY 3) *@
+            <li>
+                <strong>@product.Name</strong> — $@product.Price
+                (Stock: @product.Stock | Category: @product.Category.Name)
+            </li>
+        }
+    }
+    else if (errorMessage is null)
+    {
+        <li><em>Loading…</em></li>
+    }
+</ul>
+
+@code {
+    // Inner Product model mirrors the API's JSON shape.
+    // Category was promoted from a plain string to a nested object in Activity 3.
+    // Copilot suggested the nested class pattern to keep the model co-located
+    // with the page while staying consistent with the API contract.
+    public class Category
+    {
+        public int    Id   { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    public class Product
+    {
+        public int      Id    { get; set; }
+        public string   Name  { get; set; } = string.Empty;
+        public double   Price { get; set; }
+        public int      Stock { get; set; }
+        public Category Category { get; set; } = new();
+    }
+
+    private Product[]? products;
+    private string?    errorMessage;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    // LoadAsync is extracted from OnInitializedAsync (FINAL) so the Retry
+    // button can invoke it directly without a full page reload.
+    private async Task LoadAsync()
+    {
+        products     = null;
+        errorMessage = null;
+
+        try
+        {
+            // ── Activity 2 explicit HTTP chain ────────────────────────────
+            // Step 1: send the GET and obtain the raw HttpResponseMessage.
+            //         Using GetAsync (not GetFromJsonAsync) gives access to
+            //         StatusCode, Headers, and the raw body before parsing.
+            var response = await Http.GetAsync("/api/products");
+
+            // Step 2: throw HttpRequestException for any non-2xx status.
+            //         This surfaces 404, 500, etc. as catchable exceptions.
+            response.EnsureSuccessStatusCode();
+
+            // Step 3: read the body as a string so it can be logged or
+            //         inspected before attempting deserialization.
+            var json = await response.Content.ReadAsStringAsync();
+
+            // Step 4: deserialize with explicit options (ACTIVITY 2).
+            // PropertyNameCaseInsensitive maps "name" → Name, "price" → Price.
+            // Copilot identified this was missing in the original Activity 1
+            // code, causing all properties to silently deserialize as null/0.
+            products = JsonSerializer.Deserialize<Product[]>(json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (HttpRequestException ex)
+        {
+            // Network error or non-success HTTP status (from EnsureSuccessStatusCode).
+            errorMessage = $"Unable to reach the server: {ex.Message}";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        catch (JsonException ex)
+        {
+            // The response was received but could not be parsed as Product[].
+            // Copilot added this catch after identifying that a plain-text error
+            // page from a proxy would otherwise crash with an unhandled exception.
+            errorMessage = "The server returned an invalid response. Please try again later.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An unexpected error occurred: {ex.Message}";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+}
